@@ -224,6 +224,13 @@ h2 { font-family: var(--font-display); font-weight: 400; font-size: 24px; margin
 }
 .go:active { box-shadow: 0 1px 0 var(--go-shadow); }
 .go:disabled { opacity: .45; cursor: not-allowed; }
+.trip-log { border-top: 1.5px dashed var(--line); padding-top: 14px; display: grid; gap: 8px; }
+.trip-log h3 { font-family: var(--font-display); font-weight: 400; font-size: 18px; margin: 0; }
+.trip-log ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.trip-log li { display: flex; justify-content: space-between; gap: 12px; font-size: 15px; font-variant-numeric: tabular-nums; }
+.trip-log li span:last-child { color: var(--muted); }
+.trip-log .empty-log { color: var(--muted); font-size: 14px; margin: 0; }
+.trip-log .more { justify-self: start; border: 0; background: none; color: var(--muted); text-decoration: underline; padding: 0; font: inherit; font-size: 14px; }
 .version { text-align: center; font-size: 12px; color: var(--muted); margin: -6px 0 0; }
 .update-bar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
@@ -387,6 +394,12 @@ h2 { font-family: var(--font-display); font-weight: 400; font-size: 24px; margin
   </div>
 
   <button class="btn go" id="go-bag" type="button">리스트 작성 완료 · 가방 싸러 가기</button>
+  <section class="trip-log" aria-labelledby="log-title">
+    <h3 id="log-title">이용 기록</h3>
+    <ol id="trip-log"></ol>
+    <p class="empty-log" id="log-empty">아직 기록이 없어요. 가방을 다 싸면 행선지와 시간이 여기에 남아요.</p>
+    <button class="more" type="button" id="log-more" hidden></button>
+  </section>
   <p class="version" id="app-version"></p>
 </section>
 
@@ -548,6 +561,45 @@ const $ = (id) => document.getElementById(id);
 /* =========================================================
    Page 1: checklist
    ========================================================= */
+// one entry each time a trip's bag gets fully packed; shared by both tabs
+const LOG_KEY = 'pack-trip-log-v1';
+let tripLog = [];
+try { tripLog = JSON.parse(localStorage.getItem(LOG_KEY) || '[]'); } catch (e) { tripLog = []; }
+if (!Array.isArray(tripLog)) tripLog = [];
+let logExpanded = false;
+let packedThisVisit = false;
+
+function addLog() {
+  tripLog.unshift({ trip, at: Date.now() });
+  tripLog = tripLog.slice(0, 200);
+  try { localStorage.setItem(LOG_KEY, JSON.stringify(tripLog)); } catch (e) { /* ignore */ }
+}
+function fmtTime(ms) {
+  const d = new Date(ms);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}.${p(d.getMonth() + 1)}.${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function renderLog() {
+  const ol = $('trip-log');
+  ol.innerHTML = '';
+  const shown = logExpanded ? tripLog : tripLog.slice(0, 5);
+  for (const e of shown) {
+    const t = TRIPS[e.trip] || TRIPS.toHome;
+    const li = document.createElement('li');
+    const a = document.createElement('span');
+    a.textContent = `${t.from} → ${t.to}`;
+    const b = document.createElement('span');
+    b.textContent = fmtTime(e.at);
+    li.append(a, b);
+    ol.appendChild(li);
+  }
+  $('log-empty').hidden = tripLog.length > 0;
+  const more = $('log-more');
+  more.hidden = tripLog.length <= 5;
+  more.textContent = logExpanded ? '접기' : `전체 보기 (${tripLog.length}개)`;
+}
+$('log-more').addEventListener('click', () => { logExpanded = !logExpanded; renderLog(); });
+
 function renderList() {
   const ul = $('checklist');
   ul.innerHTML = '';
@@ -626,6 +678,7 @@ function renderList() {
   $('total-count').textContent = `짐 ${items.length}개 · 챙김 ${items.filter((i) => i.packed).length}개`;
   $('go-bag').disabled = items.length === 0;
   $('uncheck-all').disabled = !items.some((i) => i.packed);
+  renderLog();
 }
 
 function addItem(name, packed = false) {
@@ -636,6 +689,7 @@ function addItem(name, packed = false) {
     return null;
   }
   const it = { id: uid(), name, packed, packedAt: packed ? Date.now() : 0 };
+  if (packed) packedThisVisit = true;
   items.push(it);
   bumpHistory(name);
   const kind = kindOf(name);
@@ -651,6 +705,7 @@ function setPacked(id, packed) {
   if (!it || it.packed === packed) return;
   it.packed = packed;
   it.packedAt = packed ? Date.now() : 0;
+  if (packed) packedThisVisit = true;
   save(); renderAll();
   if (scene3d) syncScene();
 }
@@ -954,6 +1009,7 @@ function toast(msg) {
 }
 
 async function showBag() {
+  packedThisVisit = false;
   $('page-list').hidden = true;
   $('page-bag').hidden = false;
   document.body.classList.add('on-bag');
@@ -2028,6 +2084,8 @@ function checkComplete(dt, settled) {
     completeTimer += dt;
     if (completeTimer > 0.5) {
       celebrated = true;
+      // only a bag finished during this visit counts, not reopening one that was already full
+      if (packedThisVisit) { addLog(); packedThisVisit = false; }
       $('done-text').textContent = `짐 ${items.length}개를 다 챙겼어요. ${TRIPS[trip].go}`;
       $('done').hidden = false;
       if (!REDUCE) burstConfetti();
@@ -2078,7 +2136,7 @@ applyTrip();
 renderAll();
 
 // keep in step with CACHE in sw.js
-const APP_VERSION = '9';
+const APP_VERSION = '10';
 $('app-version').textContent = '버전 ' + APP_VERSION;
 $('update-now').addEventListener('click', () => location.reload());
 
