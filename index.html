@@ -152,14 +152,19 @@ h2 { font-family: var(--font-display); font-weight: 400; font-size: 24px; margin
 
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip {
+  display: inline-flex; align-items: center;
   border: 1.5px dashed var(--line);
   background: transparent;
   border-radius: 999px;
-  padding: 4px 12px;
   font-size: 15px;
   color: var(--muted);
 }
 .chip:hover { border-color: var(--ink); color: var(--ink); }
+.chip button { border: 0; background: none; color: inherit; font: inherit; }
+.chip-add { padding: 4px 4px 4px 12px; }
+.chip-x { padding: 4px 10px 4px 4px; font-size: 16px; line-height: 1; opacity: .55; }
+.chip-x:hover { opacity: 1; color: var(--warn); }
+.restore-chips { border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; text-decoration: underline; padding: 0; margin-top: 8px; }
 .chip.mine { border: 1.5px solid var(--tag); background: color-mix(in srgb, var(--tag) 22%, var(--surface)); color: var(--ink); }
 .chip.mine small { color: var(--muted); font-size: 12px; margin-left: 2px; }
 
@@ -387,6 +392,7 @@ h2 { font-family: var(--font-display); font-weight: 400; font-size: 24px; margin
   <div>
     <p class="hint" style="margin-bottom:8px" id="suggest-hint">자주 챙기는 짐</p>
     <div class="chips" id="suggest"></div>
+    <button class="restore-chips" type="button" id="restore-chips" hidden></button>
   </div>
 
   <div class="totals">
@@ -548,7 +554,20 @@ function loadHistory() {
   } catch (e) { /* storage unavailable */ }
   return {};
 }
+// suggestions the user removed with × (typing the item again brings it back)
+const HIDE_KEY = 'pack-hidden-suggest-v1';
+let hiddenSuggest = [];
+try { hiddenSuggest = JSON.parse(localStorage.getItem(HIDE_KEY) || '[]'); } catch (e) { hiddenSuggest = []; }
+if (!Array.isArray(hiddenSuggest)) hiddenSuggest = [];
+function saveHidden() {
+  try { localStorage.setItem(HIDE_KEY, JSON.stringify(hiddenSuggest)); } catch (e) { /* ignore */ }
+}
+function hideSuggestion(name) {
+  if (!hiddenSuggest.includes(name)) hiddenSuggest.push(name);
+  saveHidden();
+}
 function bumpHistory(name) {
+  if (hiddenSuggest.includes(name)) { hiddenSuggest = hiddenSuggest.filter((x) => x !== name); saveHidden(); }
   history[name] = (history[name] || 0) + 1;
   try { localStorage.setItem(HIST_KEY, JSON.stringify(history)); } catch (e) { /* ignore */ }
 }
@@ -598,6 +617,12 @@ function renderLog() {
   more.hidden = tripLog.length <= 5;
   more.textContent = logExpanded ? '접기' : `전체 보기 (${tripLog.length}개)`;
 }
+$('restore-chips').addEventListener('click', () => {
+  hiddenSuggest = [];
+  saveHidden();
+  $('list-status').textContent = '뺀 추천을 모두 되돌렸어요.';
+  renderList();
+});
 $('log-more').addEventListener('click', () => { logExpanded = !logExpanded; renderLog(); });
 
 function renderList() {
@@ -658,13 +683,15 @@ function renderList() {
   const sg = $('suggest');
   sg.innerHTML = '';
   const mine = Object.keys(history).sort((a, b) => history[b] - history[a]);
-  const pool = [...mine, ...SUGGEST.filter((s) => !(s in history))].filter((s) => !names.has(s));
+  const pool = [...mine, ...SUGGEST.filter((s) => !(s in history))].filter((s) => !names.has(s) && !hiddenSuggest.includes(s));
   $('suggest-hint').textContent = mine.length ? '자주 챙기는 짐 · 노란 칸은 내가 자주 적은 짐' : '자주 챙기는 짐';
   pool.slice(0, 16).forEach((s) => {
+    const count = history[s] || 0;
+    const chip = document.createElement('span');
+    chip.className = count ? 'chip mine' : 'chip';
     const b = document.createElement('button');
     b.type = 'button';
-    const count = history[s] || 0;
-    b.className = count ? 'chip mine' : 'chip';
+    b.className = 'chip-add';
     b.textContent = '+ ' + s;
     if (count > 1) {
       const c = document.createElement('small');
@@ -672,8 +699,23 @@ function renderList() {
       b.appendChild(c);
     }
     b.addEventListener('click', () => addItem(s));
-    sg.appendChild(b);
+    const x = document.createElement('button');
+    x.type = 'button';
+    x.className = 'chip-x';
+    x.textContent = '×';
+    x.setAttribute('aria-label', s + ' 추천에서 빼기');
+    x.title = '추천에서 빼기';
+    x.addEventListener('click', () => {
+      hideSuggestion(s);
+      $('list-status').textContent = `"${s}"을(를) 자주 챙기는 짐에서 뺐어요.`;
+      renderList();
+    });
+    chip.append(b, x);
+    sg.appendChild(chip);
   });
+  const restore = $('restore-chips');
+  restore.hidden = hiddenSuggest.length === 0;
+  restore.textContent = `뺀 추천 ${hiddenSuggest.length}개 되돌리기`;
   $('stub-count').textContent = items.length;
   $('total-count').textContent = `짐 ${items.length}개 · 챙김 ${items.filter((i) => i.packed).length}개`;
   $('go-bag').disabled = items.length === 0;
@@ -2136,7 +2178,7 @@ applyTrip();
 renderAll();
 
 // keep in step with CACHE in sw.js
-const APP_VERSION = '11';
+const APP_VERSION = '12';
 $('app-version').textContent = '버전 ' + APP_VERSION;
 $('update-now').addEventListener('click', () => location.reload());
 
