@@ -382,12 +382,12 @@ h2 { font-family: var(--font-display); font-weight: 400; font-size: 24px; margin
   </form>
   <p class="status" id="list-status" aria-live="polite"></p>
 
+  <ul class="checklist" id="checklist"></ul>
+
   <div>
     <p class="hint" style="margin-bottom:8px" id="suggest-hint">자주 챙기는 짐</p>
     <div class="chips" id="suggest"></div>
   </div>
-
-  <ul class="checklist" id="checklist"></ul>
 
   <div class="totals">
     <span id="total-count">짐 0개</span>
@@ -2136,7 +2136,7 @@ applyTrip();
 renderAll();
 
 // keep in step with CACHE in sw.js
-const APP_VERSION = '10';
+const APP_VERSION = '11';
 $('app-version').textContent = '버전 ' + APP_VERSION;
 $('update-now').addEventListener('click', () => location.reload());
 
