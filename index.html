@@ -71,13 +71,13 @@ button { cursor: pointer; }
   gap: 22px;
 }
 .trip-tabs {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px;
   background: var(--surface); border: 1.5px solid var(--line); border-radius: 18px; padding: 4px;
 }
 .trip-tab {
   border: 0; background: transparent; color: var(--muted);
-  border-radius: 14px; padding: 10px 8px;
-  font-family: var(--font-display); font-size: 17px;
+  border-radius: 14px; padding: 10px 4px;
+  font-family: var(--font-display); font-size: 16px; white-space: nowrap;
 }
 .trip-tab[aria-selected="true"] { background: var(--tag); color: var(--tag-ink); box-shadow: 0 3px 0 color-mix(in srgb, var(--tag-ink) 25%, transparent); }
 .ticket {
@@ -362,6 +362,7 @@ h2 { font-family: var(--font-display); font-weight: 400; font-size: 24px; margin
   <div class="trip-tabs" role="tablist" aria-label="행선지">
     <button class="trip-tab" type="button" role="tab" id="tab-toHome" data-trip="toHome" aria-selected="true">기숙사 → 집</button>
     <button class="trip-tab" type="button" role="tab" id="tab-toDorm" data-trip="toDorm" aria-selected="false">집 → 기숙사</button>
+    <button class="trip-tab" type="button" role="tab" id="tab-jinju" data-trip="jinju" aria-selected="false">진주 여행</button>
   </div>
   <header class="ticket">
     <div class="route" id="route" aria-label="기숙사에서 집으로">
@@ -524,15 +525,23 @@ function kindOf(name) {
 
 const SUGGEST = ['옷', '바지', '속옷', '수건', '신발', '노트북', '충전기', '휴대폰', '책', '칫솔', '치약', '샴푸', '텀블러', '우산', '모자', '안경', '이어폰', '지갑', '열쇠', '약', '과자', '베개', '이불', '인형', '반찬통', '마스크', '드라이기'];
 const SAMPLE = ['충전기', '휴대폰', '이어폰', '안경', '속옷', '삔', '머리끈', '물', '지갑', '화장품', '틀니'];
+// 진주 여행 starting list (핸드백 → 가방 → 다이소), [name, already packed]
+const JINJU_SAMPLE = [
+  ['화장품', false], ['파우치 (머리끈, 삔)', true], ['휴대폰, 지갑', false], ['이어폰', false], ['휴지나 물티슈', true],
+  ['학습지 파일, 볼펜', true], ['이면지', false], ['아이패드 (TV로 넷플릭스가 안 될 때)', false], ['충전기', false], ['잠옷, 속옷, 양말', false],
+  ['칫솔, 치약', false], ['삼각대', false], ['폼클렌징, 클렌징워터, 화장솜', false], ['로션', false], ['지퍼백 2개 정도', false],
+  ['여행용 공병 세트 (다이소)', false],
+];
 
 /* ---------- state ---------- */
 // each direction keeps its own list; the history of typed items is shared
 const TRIPS = {
   toHome: { from: '기숙사', to: '집', label: '기숙사에서 집으로', key: 'pack-dorm-home-v1', go: '집으로 출발!' },
   toDorm: { from: '집', to: '기숙사', label: '집에서 기숙사로', key: 'pack-home-dorm-v1', go: '기숙사로 출발!' },
+  jinju: { from: '집', to: '진주', label: '집에서 진주로', key: 'pack-jinju-trip-v1', go: '진주로 출발!', sample: JINJU_SAMPLE },
 };
 let trip = 'toHome';
-try { if (localStorage.getItem('pack-trip') === 'toDorm') trip = 'toDorm'; } catch (e) { /* storage unavailable */ }
+try { const t = localStorage.getItem('pack-trip'); if (t && TRIPS[t]) trip = t; } catch (e) { /* storage unavailable */ }
 let items = load();
 function load() {
   try {
@@ -542,6 +551,10 @@ function load() {
       if (Array.isArray(parsed)) return parsed;
     }
   } catch (e) { /* storage unavailable */ }
+  if (TRIPS[trip].sample) {
+    const now = Date.now();
+    return TRIPS[trip].sample.map(([name, packed], i) => ({ id: uid(), name, packed, packedAt: packed ? now + i : 0 }));
+  }
   return SAMPLE.map((name, i) => ({ id: uid(), name, packed: false, packedAt: 0 }));
 }
 // how often the user has written each item, kept across visits
@@ -1481,6 +1494,15 @@ const BUILD = {
     g.add(mesh(rbox(0.06, 0.02, 0.05), mat('#C9A227', 0.3, 0.85), 0, 0.1, 0.0));
     return g;
   },
+  tissue(r) {
+    // a pack of wet wipes: soft pouch with a lid on top
+    const g = new THREE.Group();
+    const c = pick(r, ['#FFFFFF', '#E8F4FA', '#FDE8EF', '#E9F6EC']);
+    g.add(mesh(rbox(0.5, 0.14, 0.32), mat(c, 0.85), 0, 0.07, 0));
+    g.add(mesh(rbox(0.26, 0.025, 0.14), mat(pick(r, ['#5FA8A0', '#4A90D9', '#E86A92']), 0.5), 0, 0.15, 0));
+    g.add(mesh(rbox(0.5, 0.02, 0.08), mat(new THREE.Color(c).offsetHSL(0, 0, -0.08), 0.85), 0, 0.02, 0.13));
+    return g;
+  },
   medicine() {
     const g = new THREE.Group();
     g.add(mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.32, 20), new THREE.MeshStandardMaterial({ color: '#E8892B', roughness: 0.2, transparent: true, opacity: 0.85 }), -0.12, 0.16, 0));
@@ -2178,7 +2200,7 @@ applyTrip();
 renderAll();
 
 // keep in step with CACHE in sw.js
-const APP_VERSION = '12';
+const APP_VERSION = '13';
 $('app-version').textContent = '버전 ' + APP_VERSION;
 $('update-now').addEventListener('click', () => location.reload());
 

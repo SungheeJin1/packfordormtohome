@@ -18,7 +18,7 @@ Korean packing-list game: write a checklist, then type packed items to drop 3D m
 4. If the request came from an artifact comment, reply in Korean and resolve the thread.
 
 ## Data (localStorage, per device)
-- Lists per tab: `pack-dorm-home-v1` (기숙사 → 집), `pack-home-dorm-v1` (집 → 기숙사); last tab `pack-trip`.
+- Lists per tab: `pack-dorm-home-v1` (기숙사 → 집), `pack-home-dorm-v1` (집 → 기숙사), `pack-jinju-trip-v1` (진주 여행, default list `JINJU_SAMPLE`); last tab `pack-trip`.
 - Typed-item history `pack-dorm-home-history-v1`; suggestions hidden with × `pack-hidden-suggest-v1`; completed-trip log `pack-trip-log-v1`.
 - Default list `SAMPLE` and suggestions `SUGGEST` near the top of the script. Never rename storage keys (users would lose data).
 
